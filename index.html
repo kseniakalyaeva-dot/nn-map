@@ -321,7 +321,6 @@ async function построитьМаршрут(){
         return;
     }
     
-    // Убираем жёлтую линию если была
     if(линияВозврата){
         карта.removeLayer(линияВозврата);
         линияВозврата=null;
@@ -337,13 +336,11 @@ async function построитьМаршрут(){
     
     const выбранныеМеста=места.filter(м=>выбранныеId.includes(м.id));
     
-    // Находим оптимальный маршрут
     const результатTSP=решитьTSP(выбранныеId);
     const порядокId=результатTSP.маршрут.slice(0,-1).map(индекс=>выбранныеId[индекс]);
     порядокМест = порядокId.map(id=>места.find(м=>м.id===id));
     let общееРасстояние=0, общееВремя=0, всеКоординаты=[];
     
-    // Рисуем только зелёный маршрут (туда)
     for(let k=0;k<порядокМест.length-1;k++){
         const от=порядокМест[k];
         const до=порядокМест[k+1];
@@ -371,12 +368,10 @@ async function построитьМаршрут(){
         }
     }
     
-    // Стрелка "ТУДА"
     if(всеКоординаты.length>0){
         добавитьСтрелку(всеКоординаты, '#22c55e', '▶ ТУДА');
     }
     
-    // Маркеры
     обновитьМаркеры(порядокМест);
     маршрутПостроен = true;
     
@@ -405,85 +400,83 @@ async function построитьОбратно(){
         return;
     }
     
-    // Убираем зелёные линии
-    оптимальныеЛинии.forEach(л=>карта.removeLayer(л));
-    подписиРасстояний.forEach(л=>карта.removeLayer(л));
-    маркерыСтрелок.forEach(м=>карта.removeLayer(м));
-    оптимальныеЛинии=[]; подписиРасстояний=[]; маркерыСтрелок=[];
+    optimalLines.forEach(l => map.removeLayer(l));
+    distanceLabels.forEach(l => map.removeLayer(l));
+    arrowMarkers.forEach(m => map.removeLayer(m));
+    optimalLines = [];
+    distanceLabels = [];
+    arrowMarkers = [];
     
     // Если уже есть жёлтая линия — убираем
-    if(линияВозврата){
-        карта.removeLayer(линияВозврата);
-        линияВозврата=null;
+    if(returnLine){
+        map.removeLayer(returnLine);
+        returnLine = null;
     }
     
-    const блокРезультата=document.getElementById('результат');
-    блокРезультата.innerHTML=`<div class="загрузка"><span class="спиннер"></span> Строим маршрут "Обратно"...</div>`;
-    document.getElementById('теорияРезультат').innerHTML='🟡 Маршрут "Обратно"...';
+    const resultDiv = document.getElementById('result');
+    resultDiv.innerHTML = `<div class="loading"><span class="spinner"></span> Строим маршрут "Обратно"...</div>`;
+    document.getElementById('theoryResult').innerHTML = '🟡 Маршрут "Обратно"...';
     
-    // Строим обратный маршрут (от последней точки к первой)
     const обратныйПорядок = [...порядокМест].reverse();
-    let общееРасстояние=0, общееВремя=0, всеКоординаты=[];
+    let totalDist = 0, totalTime = 0, allCoords = [];
     
-    for(let k=0;k<обратныйПорядок.length-1;k++){
-        const от=обратныйПорядок[k];
-        const до=обратныйПорядок[k+1];
-        const результат=await построитьУличныйМаршрут(
-            [L.latLng(от.широта,от.долгота), L.latLng(до.широта,до.долгота)],
+    for(let k = 0; k < обратныйПорядок.length - 1; k++){
+        const from = обратныйПорядок[k];
+        const to = обратныйПорядок[k+1];
+        const result = await buildStreetRoute(
+            [L.latLng(from.lat, from.lng), L.latLng(to.lat, to.lng)],
             '#f59e0b', 5, null
         );
-        if(результат){
-            линияВозврата = результат.управление;
-            общееРасстояние+=результат.расстояние;
-            общееВремя+=результат.время;
-            всеКоординаты=всеКоординаты.concat(результат.координаты);
+        if(result){
+            returnLine = result.control;
+            totalDist += result.distance;
+            totalTime += result.duration;
+            allCoords = allCoords.concat(result.coords);
             
-            const середина=Math.floor(результат.координаты.length/2);
-            const широта=результат.координаты[середина][0];
-            const долгота=результат.координаты[середина][1];
-            const расстояниеМ=(результат.расстояние*1000).toFixed(0);
-            const подпись=L.marker([широта,долгота],{
-                icon:L.divIcon({
-                    html:`<div style="background:rgba(0,0,0,0.8);color:#fff;font-size:7px;font-weight:600;padding:2px 6px;border-radius:10px;border:1px solid #f59e0b;">${расстояниеМ} м</div>`,
-                    iconSize:[45,18]
+            const midIdx = Math.floor(result.coords.length / 2);
+            const midLat = result.coords[midIdx][0];
+            const midLng = result.coords[midIdx][1];
+            const distM = (result.distance * 1000).toFixed(0);
+            const label = L.marker([midLat, midLng], {
+                icon: L.divIcon({
+                    html: `<div style="background:rgba(0,0,0,0.8);color:#fff;font-size:7px;font-weight:600;padding:2px 6px;border-radius:10px;border:1px solid #f59e0b;">${distM} м</div>`,
+                    iconSize: [45, 18]
                 })
-            }).addTo(карта);
-            подписиРасстояний.push(подпись);
+            }).addTo(map);
+            distanceLabels.push(label);
         }
     }
     
-    // Стрелка "ОБРАТНО"
-    if(всеКоординаты.length>0){
-        добавитьСтрелку(всеКоординаты, '#f59e0b', '◀ ОБРАТНО');
+    if(allCoords.length > 0){
+        addDirectionArrow(allCoords, '#f59e0b', '◀ ОБРАТНО');
     }
     
-    const времяВМинутах=Math.round(общееВремя);
-    let текстМаршрута=обратныйПорядок.map((м,i)=>`${i+1}. ${м.иконка} ${м.название}`).join(' → ');
+    const timeMin = Math.round(totalTime);
+    let routeText = обратныйПорядок.map((p, i) => `${i+1}. ${p.icon} ${p.name}`).join(' → ');
     
-    обновитьИнфо(обратныйПорядок[0].название, обратныйПорядок[обратныйПорядок.length-1].название, общееРасстояние, общееВремя);
+    updateInfo(обратныйПорядок[0].name, обратныйПорядок[обратныйПорядок.length - 1].name, totalDist, totalTime);
     
-    блокРезультата.innerHTML=`
+    resultDiv.innerHTML = `
         🟡 <b>МАРШРУТ "ОБРАТНО" ПОСТРОЕН!</b>
-        <br>📏 <b>${общееРасстояние.toFixed(1)} км</b> · ⏱️ <b>${времяВМинутах} мин</b> пешком
-        <br><span style="color:#9ca3af;">${текстМаршрута}</span>
+        <br>📏 <b>${totalDist.toFixed(1)} км</b> · ⏱️ <b>${timeMin} мин</b> пешком
+        <br><span style="color:#9ca3af;">${routeText}</span>
         <br><span style="color:#22c55e;">🟢 Нажмите «ТУДА»</span>
     `;
-    document.getElementById('теорияРезультат').innerHTML=`
-        🟡 <b>ОБРАТНО:</b> ${общееРасстояние.toFixed(1)} км, ${времяВМинутах} мин
-        <br>${обратныйПорядок.map(м=>м.иконка).join(' → ')}
+    document.getElementById('theoryResult').innerHTML = `
+        🟡 <b>ОБРАТНО:</b> ${totalDist.toFixed(1)} км, ${timeMin} мин
+        <br>${обратныйПорядок.map(p => p.icon).join(' → ')}
     `;
-    карта.fitBounds(L.latLngBounds(обратныйПорядок.map(м=>[м.широта,м.долгота])),{padding:[60,60]});
+    map.fitBounds(L.latLngBounds(обратныйПорядок.map(p => [p.lat, p.lng])), {padding: [60, 60]});
 }
 
-// ===== МАРКЕРЫ С ПОДПИСЯМИ =====
 function обновитьМаркеры(порядокМест){
-    маркеры.forEach(м=>карта.removeLayer(м));
-    маркеры=[];
-    порядокМест.forEach((место,индекс)=>{
+    markers.forEach(m => map.removeLayer(m));
+    markers = [];
+    orderPlaces.forEach((place, idx) => {
         // Основной маркер с номером
-        const маркер=L.marker([место.широта,место.долгота],{
-            icon:L.divIcon({
-                html:`<div style="
+        const marker = L.marker([place.lat, place.lng], {
+            icon: L.divIcon({
+                html: `<div style="
                     background:#ef4444;
                     color:#fff;
                     border-radius:50%;
@@ -496,42 +489,14 @@ function обновитьМаркеры(порядокМест){
                     font-weight:700;
                     border:3px solid #fff;
                     box-shadow:0 2px 10px rgba(239,68,68,0.35);
-                ">${индекс+1}</div>`,
-                iconSize:[30,30],
-                popupAnchor:[0,-15]
+                ">${idx+1}</div>`,
+                iconSize: [30, 30],
+                popupAnchor: [0, -15]
             })
         });
-        маркер.bindPopup(`<b>${место.иконка} ${место.название}</b>`);
-        маркер.addTo(карта);
-        маркеры.push(маркер);
+        marker.bindPopup(`<b>${place.icon} ${place.name}</b>`);
+        marker.addTo(map);
+        markers.push(marker);
         
         // Подпись под маркером
-        const подпись=L.marker([место.широта - 0.0015, место.долгота],{
-            icon:L.divIcon({
-                html:`<div style="
-                    background:rgba(0,0,0,0.7);
-                    color:#fff;
-                    font-size:8px;
-                    font-weight:600;
-                    padding:2px 6px;
-                    border-radius:8px;
-                    border:1px solid #ef4444;
-                    text-align:center;
-                    white-space:nowrap;
-                ">${место.иконка} ${место.название}</div>`,
-                iconSize:[120,22]
-            })
-        }).addTo(карта);
-        маркеры.push(подпись);
-    });
-}
-
-document.getElementById('кнопкаЗакрыть').onclick=()=>{document.getElementById('панель').style.display='none';};
-document.getElementById('популярные').onclick=популярные;
-document.getElementById('сбросить').onclick=сброситьВсе;
-document.getElementById('построить').onclick=построитьМаршрут;
-document.getElementById('обратно').onclick=построитьОбратно;
-document.addEventListener('DOMContentLoaded',создатьКарту);
-</script>
-</body>
-</html>
+        const label = L.marker([place.lat - 0.0015, place.lng],
