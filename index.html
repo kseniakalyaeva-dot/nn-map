@@ -121,7 +121,12 @@ const места = [
 ];
 
 let выбранныеId=[0,1,2,6];
-let карта=null, маркеры=[], оптимальныеЛинии=[], линияВозврата=null, подписиРасстояний=[], маркерыСтрелок=[];
+let карта=null;
+let маркеры=[];
+let оптимальныеЛинии=[];      // храним ВСЕ контроллеры
+let линияВозврата=null;
+let подписиРасстояний=[];
+let маркерыСтрелок=[];
 
 function расстояниеПоФормуле(широта1,долгота1,широта2,долгота2){
     const R=6371;
@@ -176,10 +181,9 @@ function решитьTSP(ids){
 
 function создатьКарту(){
     карта=L.map('карта', {attributionControl: false}).setView([56.328,44.00],13);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{
-        attribution:' ',
-        subdomains:'abcd',
-        maxZoom:20
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: ' '
     }).addTo(карта);
     L.Control.geocoder({position:'topleft',placeholder:'Поиск на карте...',errorMessage:'Ничего не найдено',collapsed:false}).addTo(карта);
     показатьСписокМест();
@@ -206,7 +210,6 @@ function переключитьМесто(id){
     } else {
         выбранныеId.splice(индекс,1);
     }
-    // ПОЛНАЯ ОЧИСТКА при смене точек
     очиститьВсё();
     показатьСписокМест();
     document.getElementById('результат').style.display='none';
@@ -240,9 +243,16 @@ function сброситьВсе(){
 }
 
 function очиститьВсё(){
-    // Удаляем ВСЕ линии с карты
-    оптимальныеЛинии.forEach(л=>{ try { карта.removeLayer(л); } catch(e) {} });
-    if(линияВозврата){ try { карта.removeLayer(линияВозврата); } catch(e) {}; линияВозврата=null; }
+    // Удаляем ВСЕ контроллеры маршрутов
+    оптимальныеЛинии.forEach(л=>{
+        try { карта.removeControl(л); } catch(e) {}
+        try { карта.removeLayer(л); } catch(e) {}
+    });
+    if(линияВозврата){
+        try { карта.removeControl(линияВозврата); } catch(e) {}
+        try { карта.removeLayer(линияВозврата); } catch(e) {}
+        линияВозврата=null;
+    }
     подписиРасстояний.forEach(л=>{ try { карта.removeLayer(л); } catch(e) {} });
     маркеры.forEach(м=>{ try { карта.removeLayer(м); } catch(e) {} });
     маркерыСтрелок.forEach(м=>{ try { карта.removeLayer(м); } catch(e) {} });
@@ -319,8 +329,6 @@ function обновитьИнфо(старт, финиш, расстояние, 
 // ===== ПОСТРОИТЬ МАРШРУТ "ТУДА" =====
 async function построитьМаршрут(){
     if(выбранныеId.length<2){ alert('Выберите хотя бы 2 точки!'); return; }
-    
-    // ПОЛНАЯ ОЧИСТКА ПЕРЕД ПОСТРОЕНИЕМ
     очиститьВсё();
     
     const блокРезультата=document.getElementById('результат');
@@ -394,15 +402,22 @@ async function построитьОбратно(){
         return;
     }
     
-    // Убираем только зелёные линии
-    оптимальныеЛинии.forEach(л=>{ try { карта.removeLayer(л); } catch(e) {} });
+    // Удаляем только зелёные контроллеры
+    оптимальныеЛинии.forEach(л=>{
+        try { карта.removeControl(л); } catch(e) {}
+        try { карта.removeLayer(л); } catch(e) {}
+    });
     подписиРасстояний.forEach(л=>{ try { карта.removeLayer(л); } catch(e) {} });
     маркерыСтрелок.forEach(м=>{ try { карта.removeLayer(м); } catch(e) {} });
     оптимальныеЛинии=[];
     подписиРасстояний=[];
     маркерыСтрелок=[];
     
-    if(линияВозврата){ try { карта.removeLayer(линияВозврата); } catch(e) {}; линияВозврата=null; }
+    if(линияВозврата){
+        try { карта.removeControl(линияВозврата); } catch(e) {}
+        try { карта.removeLayer(линияВозврата); } catch(e) {}
+        линияВозврата=null;
+    }
     
     const блокРезультата=document.getElementById('результат');
     блокРезультата.innerHTML=`<div class="загрузка"><span class="спиннер"></span> Строим маршрут "Обратно"...</div>`;
